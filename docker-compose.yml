@@ -30,9 +30,14 @@ services:
       - ./backend/config:/app/config
     environment:
       - DATABASE_URL=mysql+pymysql://user:password@db:3306/backend_db
+<<<<<<< Updated upstream
       - GOOGLE_API_KEY=your-gemini-api-key
       - OPENROUTER_API_KEY=your-openrouter-api-key
       - SERPER_API_KEY=your-serper-api-key
+=======
+      - GOOGLE_API_KEY=your-gemini-api-key
+      - OPENROUTER_API_KEY=your-openrouter-api-key
+>>>>>>> Stashed changes
     restart: always
 
   frontend:
