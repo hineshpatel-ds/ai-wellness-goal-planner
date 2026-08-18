@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from goals.models.task_models import Task
 from auth.models.user_models import User
+from notifications.models.notification import Notification
 from notifications.services.notification_service import (
     create_notification,
     NotificationParams,
@@ -64,20 +65,37 @@ def _create_db_session() -> Session:
 
 
 def _notify_task_group(db, tasks, title_fn, message_fn, title):
+    new_count = 0
     for task in tasks:
         user = db.query(User).filter(User.id == task.goal.user_id).first()
         if not user:
             logger.warning(f"Cron: no user found for task {task.id}, skipping.")
             continue
+
+        message = message_fn(task.title)
+
+        existing_notification = db.query(Notification).filter(
+            Notification.user_id == user.id,
+            Notification.goal_id == task.goal_id,
+            Notification.title == title,
+            Notification.message == message,
+        ).first()
+
+        if existing_notification:
+            continue
+
         params = NotificationParams(
             user_id=user.id,
             goal_id=task.goal_id,
             title=title,
-            message=message_fn(task.title),
+            message=message,
             send_mail=True,
             email=user.email,
         )
-        create_notification(db=db, params=params)
+        if create_notification(db=db, params=params):
+            new_count += 1
+            
+    return new_count
 
 
 def _fetch_upcoming_tasks(db: Session, now: datetime) -> list[Task]:
@@ -123,22 +141,25 @@ def _log_notification_summary(
 # -- Main cron function --------------------------------------------------------
 
 
-def check_upcoming_deadlines() -> None:
+def check_upcoming_deadlines() -> int:
     """
     Runs on every cron tick and dispatches three types of notifications:
 
     1. Upcoming  — tasks due within the next 24 h that are not completed
     2. Overdue   — tasks whose due date has already passed and are not completed
     3. Completed — tasks marked completed within the last cron interval (1 h)
+    
+    Returns the number of new notifications created.
     """
     db: Session = _create_db_session()
+    new_notifications_count = 0
     try:
         now = datetime.now()
         logger.info("Cron: checking task states for notifications...")
 
         # 1. Upcoming tasks
         upcoming_tasks = _fetch_upcoming_tasks(db, now)
-        _notify_task_group(
+        new_notifications_count += _notify_task_group(
             db,
             upcoming_tasks,
             None,
@@ -148,7 +169,7 @@ def check_upcoming_deadlines() -> None:
 
         # 2. Overdue tasks
         overdue_tasks = _fetch_overdue_tasks(db, now)
-        _notify_task_group(
+        new_notifications_count += _notify_task_group(
             db,
             overdue_tasks,
             None,
@@ -158,7 +179,7 @@ def check_upcoming_deadlines() -> None:
 
         # 3. Recently completed tasks
         completed_tasks = _fetch_completed_tasks(db)
-        _notify_task_group(
+        new_notifications_count += _notify_task_group(
             db,
             completed_tasks,
             None,
@@ -167,8 +188,11 @@ def check_upcoming_deadlines() -> None:
         )
         _log_notification_summary(upcoming_tasks, overdue_tasks, completed_tasks)
 
+        return new_notifications_count
+
     except Exception as exc:
         logger.error(f"Cron error: {exc}")
+        return 0
 
     finally:
         db.close()

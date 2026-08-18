@@ -57,11 +57,11 @@ def trigger_notification_check():
     for the scheduled interval.
     """
     try:
-        check_upcoming_deadlines()
+        new_count = check_upcoming_deadlines()
         return {
             "success": True,
-            "message": "Notification check triggered successfully",
-            "data": None,
+            "message": f"Notification check completed. {new_count} new notifications.",
+            "data": {"new_count": new_count},
         }
     except Exception as exc:
         detail = f"Notification check failed: {str(exc)}"

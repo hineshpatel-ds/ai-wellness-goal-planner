@@ -56,7 +56,7 @@ def _set_task_query_effects(mock_db, effects):
 def _set_user_lookup(mock_db, user):
     query = mock_db.query.return_value
     filtered = query.filter.return_value
-    filtered.first.return_value = user
+    filtered.first.side_effect = [user, None] * 100
 
 
 # -- Message builders ----------------------------------------------------------

@@ -67,10 +67,17 @@ export default function NotificationBell() {
   const triggerCheck = async () => {
     setTriggering(true);
     try {
-      await fetch(`${API_BASE}/notifications/trigger-check`, { method: "POST" });
+      const res = await fetch(`${API_BASE}/notifications/trigger-check`, { method: "POST" });
+      const json = await res.json();
       await fetchNotifications();
+      if (json.data && json.data.new_count > 0) {
+        alert(json.message);
+      } else {
+        alert("No new notifications available.");
+      }
     } catch (err) {
       console.error("Trigger failed:", err);
+      alert("Failed to check notifications.");
     } finally {
       setTriggering(false);
     }
